@@ -1,0 +1,26 @@
+# Secrets — never commit these
+.env
+credentials.json
+token.json
+
+# Database — regenerated each run
+leads.db
+
+# Temporary exports
+.tmp/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
