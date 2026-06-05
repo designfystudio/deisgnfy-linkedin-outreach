@@ -126,9 +126,10 @@ def get_all_leads():
 
 
 def get_unsynced_leads():
+    # Never push disqualified ('skipped') leads to the sheet.
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM leads WHERE synced = 0 ORDER BY created_at ASC"
+            "SELECT * FROM leads WHERE synced = 0 AND status != 'skipped' ORDER BY created_at ASC"
         ).fetchall()
         return [dict(r) for r in rows]
 

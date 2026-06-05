@@ -43,6 +43,13 @@ def _is_linkedin_profile(url: str) -> bool:
 def find_leads(limit: int = None) -> list[str]:
     init_db()
     cap = limit or DAILY_LEAD_LIMIT
+
+    # Spread the cap ACROSS queries instead of draining it on the first few.
+    # SEARCH_QUERIES is interleaved by vertical (Tech, SMB, Ecom, ...), so
+    # taking a small quota per query guarantees every vertical is represented.
+    # The old code took unlimited leads per query and broke at the cap, so the
+    # leading Tech/SaaS queries filled it and SMB/Ecom never ran.
+    per_query = max(1, cap // len(SEARCH_QUERIES))
     found = []
 
     for i, query in enumerate(SEARCH_QUERIES):
@@ -52,9 +59,10 @@ def find_leads(limit: int = None) -> list[str]:
         if i > 0:
             time.sleep(2)
 
-        results = _ddg_search(query, max_results=20)
+        results = _ddg_search(query, max_results=15)
+        taken = 0
         for r in results:
-            if len(found) >= cap:
+            if taken >= per_query or len(found) >= cap:
                 break
             url = r.get("href", "")
             if not _is_linkedin_profile(url):
@@ -67,6 +75,7 @@ def find_leads(limit: int = None) -> list[str]:
             raw_snippet = r.get("body", "")
             insert_lead(url, raw_title=raw_title, raw_snippet=raw_snippet)
             found.append(url)
+            taken += 1
 
     return found
 

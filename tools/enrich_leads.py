@@ -8,6 +8,7 @@ import os
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+from config import clean_primary
 from tools.db import get_leads, update_lead
 
 # LinkedIn page title patterns:
@@ -132,8 +133,10 @@ def enrich_leads(limit: int = None) -> int:
         if i > 0:
             time.sleep(1)  # polite delay for website lookup
 
-        raw_title = lead.get("raw_title", "") or ""
-        raw_snippet = lead.get("raw_snippet", "") or ""
+        # Strip DDG contamination (other results bleeding in after an ellipsis)
+        # so parsed name/title/company/headline are clean for scoring + outreach.
+        raw_title = clean_primary(lead.get("raw_title", "") or "")
+        raw_snippet = clean_primary(lead.get("raw_snippet", "") or "")
 
         name, title, company = _parse_name_and_role(raw_title)
         location = _parse_location(raw_snippet)

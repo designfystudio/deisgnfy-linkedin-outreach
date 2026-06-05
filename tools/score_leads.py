@@ -16,6 +16,7 @@ import json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 from config import (
+    clean_primary as _primary,
     SCORE_WEIGHTS,
     TARGET_INDUSTRIES,
     EARLY_STAGE_KEYWORDS,
@@ -34,14 +35,28 @@ SMALL_REVENUE_RE = re.compile(SMALL_REVENUE_RE_SRC, re.IGNORECASE)
 SCALE_MONEY_RE = re.compile(SCALE_MONEY_RE_SRC, re.IGNORECASE)
 CONNECTIONS_RE = re.compile(r"([\d,]+)\s*connections", re.IGNORECASE)
 
+# _primary (imported from config as clean_primary) strips DuckDuckGo result
+# contamination — text bleeding in from other results after an ellipsis.
+
+# A denylisted name followed by a platform-usage word ("Shopify store",
+# "Shopify expert", "Shopify agency") means the person USES the platform — it
+# is not their employer. Guard the denylist match against these.
+_PLATFORM_SUFFIX = (
+    r"(?!\s+(?:store|stores|plus|expert|experts|agency|agencies|brand|brands|dev|"
+    r"developer|developers|seo|partner|partners|consultant|setup|website|theme|"
+    r"merchant|seller|sellers|app|apps|ads|"
+    # LinkedIn-as-a-platform phrases (vs LinkedIn-the-employer)
+    r"top|voice|influencer|learning|premium|creator|news|live|post|profile))"
+)
+
 
 def _lead_text(lead: dict) -> str:
-    """All snippet-derived text for one lead, lowercased."""
+    """All snippet-derived text for one lead, lowercased and de-contaminated."""
     parts = [
-        lead.get("raw_title", ""),
-        lead.get("raw_snippet", ""),
-        lead.get("headline", ""),
-        lead.get("title", ""),
+        _primary(lead.get("raw_title", "")),
+        _primary(lead.get("raw_snippet", "")),
+        _primary(lead.get("headline", "")),
+        _primary(lead.get("title", "")),
         lead.get("company", ""),
     ]
     return " ".join(p or "" for p in parts).lower()
@@ -67,16 +82,25 @@ def _disqualify(lead: dict) -> tuple[bool, str]:
     """Return (True, reason) if the lead is outside the ICP (too big / not a
     prospect). Disqualified leads are dropped to score 0 / status 'skipped'."""
     text = _lead_text(lead)
+    title = (_primary(lead.get("raw_title", "")) + " " + _primary(lead.get("title", ""))).lower()
+    role_in_title = any(k in title for k in FOUNDER_ROLE_KEYWORDS)
 
-    # Pure LinkedIn chrome — no real data to act on.
-    for kw in BOILERPLATE_SIGNALS:
-        if kw in text:
-            return True, f"boilerplate-only snippet: '{kw}'"
+    # Pure LinkedIn chrome — no real data to act on. But keep it if the TITLE
+    # still names a founder/owner role (the snippet just failed to extract).
+    if not role_in_title:
+        for kw in BOILERPLATE_SIGNALS:
+            if kw in text:
+                return True, f"boilerplate-only snippet: '{kw}'"
 
-    # Known unicorns / public companies (famous founders rank highest in DDG).
+    # Known unicorns / public companies. Match ONLY when the name is the
+    # person's EMPLOYER in the title ("CEO, Shopify" / "at Shopify" / "@ X"),
+    # never a passing mention or platform usage ("Shopify store") — every DTC
+    # founder writes "Shopify" in their bio.
+    # Employer markers exclude "|" on purpose: every LinkedIn title ends in
+    # "| LinkedIn", which would otherwise match the 'linkedin' denylist entry.
     for name in UNICORN_DENYLIST:
-        if re.search(rf"\b{re.escape(name)}\b", text):
-            return True, f"known large company: '{name}'"
+        if re.search(rf"(?:\bat\b|@|,|\bof\b)\s*{re.escape(name)}\b{_PLATFORM_SUFFIX}", title):
+            return True, f"works at large company: '{name}'"
 
     # Funding stage / public / acquisition / big-team / long-tenure scale.
     for kw in DISQUALIFY_SIGNALS:

@@ -111,17 +111,24 @@ def messages(limit):
 
 
 @cli.command()
-def sync():
-    """Push new leads directly to Google Sheets via gspread."""
+@click.option("--rebuild", is_flag=True, help="Wipe the sheet and rewrite it from the DB (drops stale/off-ICP rows)")
+def sync(rebuild):
+    """Push new leads to Google Sheets (or --rebuild to clean stale rows)."""
     _banner()
-    from tools.sheets_sync import push_new_leads
-    console.print("[bold]Syncing new leads to Google Sheets...[/bold]")
     try:
-        url, count = push_new_leads()
-        if count == 0:
-            console.print("[yellow]No new leads to sync.[/yellow]")
+        if rebuild:
+            from tools.sheets_sync import rebuild_sheet
+            console.print("[bold]Rebuilding Google Sheet from DB (excluding skipped leads)...[/bold]")
+            url, count = rebuild_sheet()
+            console.print(f"[bold green]Sheet rebuilt with {count} in-ICP leads.[/bold green]")
         else:
-            console.print(f"[bold green]{count} leads pushed to Google Sheets.[/bold green]")
+            from tools.sheets_sync import push_new_leads
+            console.print("[bold]Syncing new leads to Google Sheets...[/bold]")
+            url, count = push_new_leads()
+            if count == 0:
+                console.print("[yellow]No new leads to sync.[/yellow]")
+            else:
+                console.print(f"[bold green]{count} leads pushed to Google Sheets.[/bold green]")
         console.print(f"[bold]Sheet URL:[/bold] {url}")
     except EnvironmentError as e:
         console.print(f"[bold red]Setup required:[/bold red] {e}")

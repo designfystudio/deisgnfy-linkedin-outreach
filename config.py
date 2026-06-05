@@ -104,6 +104,7 @@ UNICORN_DENYLIST = [
     "shopify", "netflix", "squarespace", "browserstack", "handshake",
     "cursor", "anysphere", "workday", "adobe", "stripe", "notion", "figma",
     "canva", "airtable", "datadog", "snowflake", "uplight", "echosign",
+    "linkedin",  # matched only as an employer ("Co-Founder, LinkedIn"), see guard
 ]
 
 TARGET_INDUSTRIES = [
@@ -132,16 +133,16 @@ REBRAND_KEYWORDS = [
 # happens later at scoring time (DISQUALIFY_SIGNALS etc.), not here.
 _EXCL = '-recruiter -"series b" -"series c" -investor -acquired'
 
-SEARCH_QUERIES = [
-    # --- Tech / SaaS (6) ---
+TECH_QUERIES = [
     f'site:linkedin.com/in "founder" OR "co-founder" "saas" OR "software" "seed" OR "pre-seed" OR "stealth" {_EXCL}',
     f'site:linkedin.com/in "co-founder" "b2b saas" OR "b2b software" "bootstrapped" OR "early-stage" OR "building" {_EXCL}',
     f'site:linkedin.com/in "founder" "bootstrapped" OR "indie hacker" OR "solo founder" OR "self-funded" {_EXCL} -"series a"',
     f'site:linkedin.com/in "founder" "ai startup" OR "ai app" "pre-seed" OR "seed" OR "building" {_EXCL} -"series a"',
     f'site:linkedin.com/in "founder" "fintech" OR "healthtech" OR "edtech" "seed" OR "stealth" OR "early-stage" {_EXCL}',
     f'site:linkedin.com/in "founder" "just launched" OR "building in public" OR "stealth mode" startup {_EXCL} -"series a"',
+]
 
-    # --- SMB (7) ---
+SMB_QUERIES = [
     f'site:linkedin.com/in "small business owner" "family-owned" OR "local business" OR "owner-operator" {_EXCL}',
     f'site:linkedin.com/in "shop owner" OR "boutique owner" OR "store owner" "small business" {_EXCL}',
     f'site:linkedin.com/in "owner" OR "founder" "creative agency" OR "design studio" "small" OR "boutique" {_EXCL}',
@@ -149,8 +150,9 @@ SEARCH_QUERIES = [
     f'site:linkedin.com/in "founder" OR "owner" "fashion" OR "apparel" OR "clothing" "small brand" OR "independent" {_EXCL}',
     f'site:linkedin.com/in "founder" OR "owner" "cafe" OR "bakery" OR "restaurant" "local" OR "independent" {_EXCL} -chain',
     f'site:linkedin.com/in "owner" OR "founder" "coaching" OR "consulting" "solopreneur" OR "small business" {_EXCL}',
+]
 
-    # --- Ecom Brand (7) ---
+ECOM_QUERIES = [
     f'site:linkedin.com/in "founder" OR "owner" "shopify" OR "ecommerce" "small brand" OR "bootstrapped" OR "just launched" {_EXCL}',
     f'site:linkedin.com/in "founder" "direct to consumer" OR "dtc brand" "early-stage" OR "building" OR "new brand" {_EXCL}',
     f'site:linkedin.com/in "founder" OR "owner" "shopify store" OR "shopify brand" "indie" OR "independent" OR "small" {_EXCL}',
@@ -159,6 +161,39 @@ SEARCH_QUERIES = [
     f'site:linkedin.com/in "founder" OR "owner" "consumer goods" OR "CPG" "emerging brand" OR "indie" OR "small" {_EXCL}',
     f'site:linkedin.com/in "founder" OR "owner" "pet" OR "home decor" OR "lifestyle" "indie brand" OR "small brand" {_EXCL}',
 ]
+
+
+def clean_primary(s: str) -> str:
+    """Strip DuckDuckGo result contamination.
+
+    The ddgs library frequently concatenates several OTHER search results onto a
+    profile's title/snippet after an ellipsis — e.g. a café owner's title ends
+    with '...Bozoma Saint John, Netflix Executive...'. That bleed corrupts
+    parsing, disqualification, and personalization. Keep only the primary result
+    (text before the first ellipsis), but never cut so early we lose the
+    headline."""
+    s = s or ""
+    for marker in ("...", "…"):
+        idx = s.find(marker)
+        if idx > 30:
+            return s[:idx].strip()
+    return s
+
+
+def _interleave(*lists):
+    """Round-robin merge so every vertical is represented even for small caps.
+    Order becomes Tech, SMB, Ecom, Tech, SMB, Ecom, ... Critical: find_leads
+    walks queries in order and stops at the daily cap, so a flat (grouped) list
+    would exhaust the cap on Tech queries and never reach SMB/Ecom."""
+    from itertools import zip_longest
+    merged = []
+    for group in zip_longest(*lists):
+        merged.extend(q for q in group if q)
+    return merged
+
+
+# Interleaved across verticals: 6 Tech · 7 SMB · 7 Ecom = 20 queries.
+SEARCH_QUERIES = _interleave(TECH_QUERIES, SMB_QUERIES, ECOM_QUERIES)
 
 # Signals that indicate a large enterprise (used to disqualify leads at scoring time)
 ENTERPRISE_SIZE_SIGNALS = ["501-1000", "1001-5000", "5001-10000", "10001+", "1000+", "10000+"]

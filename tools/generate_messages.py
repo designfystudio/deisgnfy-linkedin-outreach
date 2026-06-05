@@ -62,7 +62,9 @@ def generate_messages_for_all(limit: int = None) -> int:
     if not GROQ_API_KEY:
         raise EnvironmentError("GROQ_API_KEY is not set in .env")
 
-    leads = get_leads(scored=True, messaged=False)
+    # status='new' excludes disqualified ('skipped') leads — no point writing
+    # outreach (or spending Groq calls) on prospects we've already rejected.
+    leads = get_leads(scored=True, messaged=False, status="new")
     leads = sorted(leads, key=lambda x: x.get("score", 0), reverse=True)
     if limit:
         leads = leads[:limit]
