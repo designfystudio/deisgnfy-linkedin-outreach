@@ -33,7 +33,7 @@ def find(limit):
     """Find new LinkedIn profile URLs via DuckDuckGo."""
     _banner()
     from tools.find_leads import find_leads
-    console.print("[bold]Searching LinkedIn via Google...[/bold]")
+    console.print("[bold]Searching LinkedIn via DuckDuckGo...[/bold]")
     try:
         urls = find_leads(limit=limit)
         for url in urls:
@@ -49,7 +49,7 @@ def enrich(limit):
     """Enrich found leads by parsing DuckDuckGo snippet data."""
     _banner()
     from tools.enrich_leads import enrich_leads
-    console.print("[bold]Enriching leads via Proxycurl...[/bold]")
+    console.print("[bold]Enriching leads from DuckDuckGo snippets...[/bold]")
     try:
         n = enrich_leads(limit=limit)
         console.print(f"[bold green]{n} leads enriched.[/bold green]")
@@ -59,7 +59,7 @@ def enrich(limit):
 
 @cli.command()
 def brand():
-    """Score company websites for brand quality via BeautifulSoup + Gemini."""
+    """Score company websites for brand quality via BeautifulSoup + Groq."""
     _banner()
     from tools.scrape_brand import scrape_brands_for_leads
     console.print("[bold]Analysing brand quality...[/bold]")
@@ -68,22 +68,41 @@ def brand():
 
 
 @cli.command()
-def score():
+@click.option("--rescore", "-r", is_flag=True, help="Re-score leads already scored (resets un-engaged leads first)")
+def score(rescore):
     """Score all enriched leads 0-100 based on fit signals."""
     _banner()
     from tools.score_leads import score_all_leads
+    if rescore:
+        from tools.db import reset_scoring
+        n_reset = reset_scoring()
+        console.print(f"[dim]Reset {n_reset} leads for re-scoring.[/dim]")
     console.print("[bold]Scoring leads...[/bold]")
     n = score_all_leads()
     console.print(f"[bold green]{n} leads scored.[/bold green]")
 
 
 @cli.command()
+@click.option("--yes", "-y", is_flag=True, help="Skip the confirmation prompt")
+def purge(yes):
+    """Delete off-ICP leads (status 'skipped') from the database."""
+    _banner()
+    from tools.db import delete_leads_by_status
+    if not yes:
+        if not click.confirm("Delete all leads with status 'skipped'?", default=True):
+            console.print("[yellow]Aborted.[/yellow]")
+            return
+    n = delete_leads_by_status("skipped")
+    console.print(f"[bold green]{n} off-ICP leads purged.[/bold green]")
+
+
+@cli.command()
 @click.option("--limit", "-n", default=None, type=int, help="Max leads to write messages for")
 def messages(limit):
-    """Generate personalised outreach messages using Gemini."""
+    """Generate personalised outreach messages using Groq."""
     _banner()
     from tools.generate_messages import generate_messages_for_all
-    console.print("[bold]Generating outreach messages with Claude...[/bold]")
+    console.print("[bold]Generating outreach messages with Groq...[/bold]")
     try:
         n = generate_messages_for_all(limit=limit)
         console.print(f"[bold green]{n} leads now have outreach messages.[/bold green]")

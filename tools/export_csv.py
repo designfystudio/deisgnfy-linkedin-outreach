@@ -30,11 +30,12 @@ COLUMNS = [
     ("brand_score", "Brand Score (1-5)"),
     ("brand_note", "Brand Note"),
     # Score breakdown (flattened)
-    ("score_recently_founded", "Score: Recently Founded"),
-    ("score_actively_hiring", "Score: Actively Hiring"),
+    ("score_early_stage", "Score: Early Stage"),
+    ("score_founder_role", "Score: Founder/Owner Role"),
     ("score_weak_brand", "Score: Weak Brand"),
-    ("score_rebrand_signal", "Score: Rebrand Signal"),
+    ("score_small_scale", "Score: Small Scale"),
     ("score_industry_match", "Score: Industry Match"),
+    ("disqualified", "Disqualified Reason"),
     # Outreach
     ("connection_message", "Connection Note"),
     ("dm_message", "Follow-up DM"),
@@ -52,11 +53,12 @@ def flatten_score_breakdown(lead: dict) -> dict:
     except Exception:
         breakdown = {}
     return {
-        "score_recently_founded": breakdown.get("recently_founded", {}).get("points", ""),
-        "score_actively_hiring": breakdown.get("actively_hiring", {}).get("points", ""),
+        "score_early_stage": breakdown.get("early_stage_signal", {}).get("points", ""),
+        "score_founder_role": breakdown.get("founder_owner_role", {}).get("points", ""),
         "score_weak_brand": breakdown.get("weak_brand", {}).get("points", ""),
-        "score_rebrand_signal": breakdown.get("rebrand_signal", {}).get("points", ""),
+        "score_small_scale": breakdown.get("small_scale_signal", {}).get("points", ""),
         "score_industry_match": breakdown.get("industry_match", {}).get("points", ""),
+        "disqualified": breakdown.get("disqualified", ""),
     }
 
 

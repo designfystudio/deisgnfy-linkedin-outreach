@@ -143,6 +143,32 @@ def mark_leads_synced(urls: list):
         )
 
 
+def delete_leads_by_status(status: str) -> int:
+    """Delete every lead in the given status (e.g. 'skipped'). Returns count."""
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM leads WHERE status = ?", (status,))
+        return cur.rowcount
+
+
+def reset_scoring() -> int:
+    """Mark all leads as un-scored so the next `score` run re-evaluates them.
+
+    Skipped leads are reopened too, but leads we've actually engaged
+    ('messaged', 'replied', 'converted') keep their status and are left alone.
+    Returns the number of leads reset."""
+    with get_conn() as conn:
+        cur = conn.execute(
+            """
+            UPDATE leads
+               SET scored = 0,
+                   status = CASE WHEN status IN ('replied', 'converted', 'messaged')
+                                 THEN status ELSE 'new' END
+             WHERE status NOT IN ('replied', 'converted')
+            """
+        )
+        return cur.rowcount
+
+
 def get_stats():
     with get_conn() as conn:
         total = conn.execute("SELECT COUNT(*) FROM leads").fetchone()[0]

@@ -8,9 +8,9 @@
 
 ## Inputs Required
 
-- `GEMINI_API_KEY` in `.env` (free from aistudio.google.com — no credit card needed)
+- `GROQ_API_KEY` in `.env` (free from console.groq.com — no credit card needed). Used for brand scoring and message generation.
 - Internet connection
-- No other API keys required
+- No other API keys required (DuckDuckGo search + BeautifulSoup scraping are key-free)
 
 ## Expected Outputs
 
@@ -66,17 +66,34 @@ python main.py brand
 python main.py score
 ```
 - Calculates 0–100 score from 5 weighted signals
+- **Disqualifies off-ICP leads first** (`status='skipped'`, score 0): Series A+ / public / acquired, $100M+ / 7-figure+ revenue, big teams, 20+ yr tenure, investors/advisors/VCs, service agencies, known unicorns (denylist), and LinkedIn boilerplate-only snippets
 - Stores score + breakdown JSON in DB
 - No API calls — fully local computation
+- `python main.py score --rescore` re-scores leads already scored (resets un-engaged leads first) — useful after tuning `config.py`
 
-**Scoring weights:**
+**Scoring weights** (all read from the DDG snippet text — see learning note below):
 | Signal | Points |
 |---|---|
-| Founded < 2 years ago | 25 |
-| Actively hiring / growing | 20 |
-| Brand score ≤ 2 | 20 |
-| Recent launch/rebrand post | 20 |
+| Early-stage language (seed/pre-seed/stealth/building/bootstrapped) | 30 |
+| Genuine founder/owner role | 20 |
+| Brand score ≤ 2 (website actually scraped) | 20 |
+| Small-scale (low connections / small team) | 15 |
 | Industry match | 15 |
+
+> **⚠️ Key learning — score from snippet language, not structured fields.**
+> LinkedIn `/in/` DuckDuckGo snippets contain **no** founded-year ("founded 2021")
+> or employee-count ("11-50 employees"). The original weights leaned 45% on exactly
+> those two regex-extracted fields, so they scored 0 for **every** lead and famous
+> unicorn founders (Shopify, Netflix, Squarespace…) slipped through. Score on the
+> *stage language* that actually appears in the snippet, and disqualify scale/fame
+> signals explicitly. All keyword lists live in `config.py`.
+
+### Step 4b — Purge off-ICP leads
+```
+python main.py purge          # deletes status='skipped' leads (asks to confirm)
+python main.py purge -y        # no prompt
+```
+Run after scoring to clear out disqualified leads before re-finding fresh ones.
 
 ### Step 5 — Generate Outreach Messages
 ```
@@ -138,10 +155,11 @@ Valid statuses: `new`, `messaged`, `replied`, `converted`
 
 | Problem | Fix |
 |---|---|
-| `EnvironmentError: GEMINI_API_KEY not set` | Add key to `.env` — get free key at aistudio.google.com |
+| `EnvironmentError: GROQ_API_KEY not set` | Add key to `.env` — get free key at console.groq.com |
 | DuckDuckGo returns no results | Wait 2-3 minutes and retry — DDG rate limits aggressive scrapers |
 | Name/title parsing is wrong | Edit `raw_title` field in DB manually, then run `python main.py enrich` |
-| Gemini JSON parse error | Re-run `python main.py messages` — Gemini occasionally wraps JSON in markdown |
+| Groq JSON parse error | Re-run `python main.py messages` — the model occasionally wraps JSON in markdown |
+| Leads still skew too senior/large | Tighten `DISQUALIFY_SIGNALS` / `EARLY_STAGE_KEYWORDS` in `config.py`, then `python main.py score --rescore` |
 | Website scraping times out | Normal for slow/blocked sites — lead gets brand_score=1 automatically |
 | DDG finds irrelevant profiles | Tighten `SEARCH_QUERIES` in `config.py` |
 
@@ -154,5 +172,5 @@ Valid statuses: `new`, `messaged`, `replied`, `converted`
 | DuckDuckGo search | **Free** |
 | Profile enrichment (snippet parsing) | **Free** |
 | Website scraping (requests + bs4) | **Free** |
-| Gemini API (20 brand + 20 messages) | **Free** (within 1500/day limit) |
+| Groq API (20 brand + 20 messages) | **Free** (within 14,400 req/day limit) |
 | **Total per day** | **$0.00** |

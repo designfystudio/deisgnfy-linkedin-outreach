@@ -23,7 +23,15 @@ AT_COMPANY_RE = re.compile(r"\bat\s+(?P<company>.+?)(?:\s*[|·,]|$)", re.IGNOREC
 # "Founder at TechCorp · San Francisco · 3K followers"
 SNIPPET_LOCATION_RE = re.compile(r"·\s*([^·|]+(?:Area|City|York|London|Angeles|Francisco|[A-Z][a-z]+ [A-Z][a-z]+))")
 FOLLOWERS_RE = re.compile(r"([\d,.]+[KkMm]?)\s*followers", re.IGNORECASE)
+# LinkedIn /in/ snippets rarely show "followers" but very often show
+# "181 connections" / "500+ connections" — a useful network-size proxy.
+CONNECTIONS_RE = re.compile(r"([\d,]+)\s*connections", re.IGNORECASE)
 FOUNDED_RE = re.compile(r"(?:founded|est\.?|established)\s*(?:in\s*)?(\d{4})", re.IGNORECASE)
+
+SIZE_RANGE_RE = re.compile(
+    r"\b(1[-–]10|2[-–]10|11[-–]50|51[-–]200|201[-–]500|501[-–]1[,.]?000|1[,.]?001[-–]5[,.]?000|5[,.]?001\+?|10[,.]?001\+?)\s*employees?\b",
+    re.IGNORECASE,
+)
 
 
 def _parse_name_and_role(raw_title: str) -> tuple[str, str, str]:
@@ -60,6 +68,21 @@ def _parse_followers(snippet: str) -> int:
         return int(float(val.replace("M", "")) * 1_000_000)
     try:
         return int(val)
+    except ValueError:
+        return 0
+
+
+def _parse_network_size(snippet: str) -> int:
+    """Followers if present, else connection count ('181 connections',
+    '500+ connections'). Used downstream as a small-network proxy."""
+    followers = _parse_followers(snippet)
+    if followers:
+        return followers
+    m = CONNECTIONS_RE.search(snippet or "")
+    if not m:
+        return 0
+    try:
+        return int(m.group(1).replace(",", ""))
     except ValueError:
         return 0
 
@@ -114,12 +137,15 @@ def enrich_leads(limit: int = None) -> int:
 
         name, title, company = _parse_name_and_role(raw_title)
         location = _parse_location(raw_snippet)
-        followers = _parse_followers(raw_snippet)
+        followers = _parse_network_size(raw_snippet)
         industry = _infer_industry(name, title, company, raw_snippet)
         founded_year = None
         m = FOUNDED_RE.search(raw_snippet)
         if m:
             founded_year = int(m.group(1))
+
+        size_m = SIZE_RANGE_RE.search(raw_snippet)
+        company_size = size_m.group(1) if size_m else ""
 
         # Try to find company website
         website = ""
@@ -133,6 +159,7 @@ def enrich_leads(limit: int = None) -> int:
             company=company,
             company_website=website,
             industry=industry,
+            company_size=company_size,
             location=location,
             headline=raw_snippet[:255],
             follower_count=followers,
